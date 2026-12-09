@@ -1,38 +1,40 @@
 #include <GL/freeglut.h>
-#include <iostream>
+#include <clocale>
 #include <cmath>
 
 using namespace std;
 
+//КОНСТАНТЫ
 const float G = 9.80665f;
 const float PI = 3.141592653589793238f;
 
-float alpha = 30.0f * PI / 180;
-float k = 200.0f;
-float length = 1.0f;
-float dx = 0.1f;
-float m = 1.0f;
+//ПЕРЕМЕННЫЕ
+float alpha = 30.0f * PI / 180; //угол отклонения от нормали
+float k = 200.0f; //жёсткость пружины
+float length = 1.0f; //длина недеформированной пружины
+float dx = 0.2f; //растяжение пружины
+float m = 1.0f; //масса шарика
 
 //ШАРИК
 struct Ball {
+	float ball_x; //координата x центра
+	float ball_y; //координата y центра
+	float rad = 0.1f; //радиус (по умолчанию всегда 10 см)
+	float mass; //масса
 
-	float ball_x;
-	float ball_y;
-	float rad = 0.1f;
-	float mass;
+	float vx = 0.0f; //скорость по оси Оx
+	float vy = 0.0f; //скорость по оси Оy
 
-	float vx = 0.0f;
-	float vy = 0.0f;
-
+	//функция отрисовки
 	void drawBall() {
 		glBegin(GL_TRIANGLE_FAN);
-		glVertex2f(ball_x, ball_y);
-		for (int i = 0; i <= 100; i++) {
-			float angle = 2.0f * PI * static_cast<float>(i) / 100;
-			float x = ball_x + rad * cos(angle);
-			float y = ball_y + rad * sin(angle);
-			glVertex2f(x, y);
-		}
+			glVertex2f(ball_x, ball_y);
+			for (int i = 0; i <= 100; i++) {
+				float angle = 2.0f * PI * static_cast<float>(i) / 100;
+				float x = ball_x + rad * cos(angle);
+				float y = ball_y + rad * sin(angle);
+				glVertex2f(x, y);
+			}
 		glEnd();
 	}
 };
@@ -41,14 +43,15 @@ Ball ball;
 
 //ПРУЖИНКА
 struct Spirall {
-	float stiff;
+	float stiff; //жёсткость пружины
 
+	//функция отрисовки
 	void drawSpiral(float len) {
-		float y0 = 0 - len + ball.rad; //точка касания с шариком
+		float y0 = 0 - len; //точка касания с шариком
 		glLineWidth(1.5f);
 		glBegin(GL_LINE_STRIP);
-		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //в начале — точка подвеса
-			float sx = ball.rad * sinf(-32.0f * PI * (sy - y0) / y0);
+		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //цикл от точки подвеса до точки касания с шариком
+			float sx = ball.rad * sinf(-50.0f * PI * (sy - y0) / y0); //рассчёт синусоиды
 			glVertex2f(sx, sy);
 		}
 		glEnd();
@@ -59,71 +62,85 @@ Spirall sp;
 
 //ОТРИСОВКА
 void display() {
-	glClear(GL_COLOR_BUFFER_BIT);
-	glLoadIdentity();
+	glClear(GL_COLOR_BUFFER_BIT); //очистка предыдущих кадров
 
+	//отрисовка крепления
+	glColor3f(0.0f, 0.0f, 0.0f);
+	glPointSize(12.0f);
+
+	glBegin(GL_POINTS);
+		glVertex2f(0.0f, 0.0f);
+	glEnd();
+
+	//отрисовка шарика
 	glColor3f(1.0f, 0.0f, 0.0f);
 	ball.drawBall();
 
-	glPushMatrix();
+	//отрисовка спирали
+	glPushMatrix(); //создана новая матрица преобразований 
 
-	float beta = atan2f(ball.ball_x, -ball.ball_y);
-	float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y);
-	glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f);
+	float beta = atan2f(ball.ball_x, -ball.ball_y); //угло поворота системы координат
+	float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //расстояние от центра шарика до подвеса
+	glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f); //поворот системв координат на угол beta
 	glColor3f(0.0f, 0.0f, 0.0f);
-	sp.drawSpiral(len);
+	sp.drawSpiral(len - ball.rad); //синусоида от подвеса до верхней точки шара вдоль оси Oy
 
-	glPopMatrix();
+	glPopMatrix(); //удаление матрицы преобразований и возвращение к изначальной системе координат
 
-	glutSwapBuffers();
+	glutSwapBuffers(); //вывод отрисованного кадра
 }
 
 //АНИМАЦИЯ
 void timer(int) {
 
 	float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //длина пружины в данный момент
-	float curr_dx = curr_len - length;
+	float curr_dx = curr_len - length; //растяжение на данный момент
 	float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
 	float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
 
 	//МЕТОД ЭЙЛЕРА
-	float dt = 0.009f;
+	float dt = 0.016f; //временной промежуток 
 
-	ball.vx = ball.vx + ax * dt;
-	ball.vy = ball.vy + ay * dt;
+	//рассчёт скорости в данный момент
+	ball.vx += ax * dt;
+	ball.vy += ay * dt;
 
-	ball.ball_x = ball.ball_x + ball.vx * dt;
-	ball.ball_y = ball.ball_y + ball.vy * dt;
+	//рассчёт координат
+	ball.ball_x += ball.vx * dt;
+	ball.ball_y += ball.vy * dt;
 
-	glutPostRedisplay();
-	glutTimerFunc(16, timer, 0);
+	glutPostRedisplay(); //флаг: нужно обновить кадр
+	glutTimerFunc(16, timer, 0); //задаётся повтор рассчёта
 }
 
 //СОЗДАНИЕ СИСТЕМЫ КООРДИНАТ
 void init() {
-	glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-	glMatrixMode(GL_PROJECTION);
-	gluOrtho2D(-2, 2, -2, 0);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
+	glClearColor(1.0f, 1.0f, 1.0f, 1.0f); //цвет фона
+	glMatrixMode(GL_PROJECTION); //матрица проекции
+	gluOrtho2D(-2, 2, -2, 0); //коорддинаты
+	glMatrixMode(GL_MODELVIEW); //матрица вида
+}
+
+//УСТАНОВКА ПЕРЕМЕННЫХ
+void set_parameters() {
+	float len = length + dx;
+	sp.stiff = k;
+	ball.ball_x = len * sinf(alpha);
+	ball.ball_y = -1 * len * cosf(alpha);
+	ball.mass = m;
 }
 
 int main(int argc, char** argv) {
 	setlocale(LC_ALL, "Russian");
 
 	glutInit(&argc, argv);
-	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
+	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB); //двойная буферизация + RGB
 
 	glutInitWindowSize(1000, 500);
 	glutCreateWindow("Анимация шарика на пружинке");
 
 	init();
-
-	float len = length + dx;
-	sp.stiff = k;
-	ball.ball_x = len * sinf(alpha);
-	ball.ball_y = -1 * len * cosf(alpha);
-	ball.mass = 1.0f;
+	set_parameters();
 
 	glutDisplayFunc(display);
 	glutTimerFunc(16, timer, 0);
