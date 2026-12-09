@@ -1,4 +1,5 @@
 #include <GL/freeglut.h>
+#include <iostream>
 #include <cmath>
 
 using namespace std;
@@ -6,13 +7,13 @@ using namespace std;
 const float G = 9.80665f;
 const float PI = 3.141592653589793238f;
 
-float alpha = 32.0f * PI / 180;
-float k = 1000.0f;
+float alpha = 30.0f * PI / 180;
+float k = 200.0f;
 float length = 1.0f;
 float dx = 0.1f;
-float m = 50.0f;
+float m = 1.0f;
 
-//ШАРИК
+//РЁРђР РРљ
 struct Ball {
 
 	float ball_x;
@@ -38,15 +39,15 @@ struct Ball {
 
 Ball ball;
 
-//ПРУЖИНКА
+//РџР РЈР–РРќРљРђ
 struct Spirall {
 	float stiff;
 
 	void drawSpiral(float len) {
-		float y0 = 0 - len + ball.rad; //точка касания с шариком
+		float y0 = 0 - len + ball.rad; //С‚РѕС‡РєР° РєР°СЃР°РЅРёСЏ СЃ С€Р°СЂРёРєРѕРј
 		glLineWidth(1.5f);
 		glBegin(GL_LINE_STRIP);
-		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //в начале — точка подвеса
+		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //РІ РЅР°С‡Р°Р»Рµ вЂ” С‚РѕС‡РєР° РїРѕРґРІРµСЃР°
 			float sx = ball.rad * sinf(-32.0f * PI * (sy - y0) / y0);
 			glVertex2f(sx, sy);
 		}
@@ -56,7 +57,7 @@ struct Spirall {
 
 Spirall sp;
 
-//ОТРИСОВКА
+//РћРўР РРЎРћР’РљРђ
 void display() {
 	glClear(GL_COLOR_BUFFER_BIT);
 	glLoadIdentity();
@@ -66,7 +67,6 @@ void display() {
 
 	glPushMatrix();
 
-	//glTranslatef(0.0f, 0.0f, 1.0f);
 	float beta = atan2f(ball.ball_x, -ball.ball_y);
 	float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y);
 	glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f);
@@ -78,15 +78,15 @@ void display() {
 	glutSwapBuffers();
 }
 
-//АНИМАЦИЯ
+//РђРќРРњРђР¦РРЇ
 void timer(int) {
 
-	float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //длина пружины в данный момент
+	float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //РґР»РёРЅР° РїСЂСѓР¶РёРЅС‹ РІ РґР°РЅРЅС‹Р№ РјРѕРјРµРЅС‚
 	float curr_dx = curr_len - length;
-	float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
-	float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
+	float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //СѓСЃРєРѕСЂРµРЅРёРµ РїРѕ РћС…
+	float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //СѓСЃРєРѕСЂРµРЅРёРµ РїРѕ РћСѓ
 
-	//МЕТОД ЭЙЛЕРА
+	//РњР•РўРћР” Р­Р™Р›Р•Р Рђ
 	float dt = 0.009f;
 
 	ball.vx = ball.vx + ax * dt;
@@ -99,10 +99,9 @@ void timer(int) {
 	glutTimerFunc(16, timer, 0);
 }
 
-//СОЗДАНИЕ СИСТЕМЫ КООРДИНАТ
+//РЎРћР—Р”РђРќРР• РЎРРЎРўР•РњР« РљРћРћР Р”РРќРђРў
 void init() {
 	glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-	//glLoadIdentity();
 	glMatrixMode(GL_PROJECTION);
 	gluOrtho2D(-2, 2, -2, 0);
 	glMatrixMode(GL_MODELVIEW);
@@ -110,12 +109,13 @@ void init() {
 }
 
 int main(int argc, char** argv) {
+	setlocale(LC_ALL, "Russian");
 
 	glutInit(&argc, argv);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
 
 	glutInitWindowSize(1000, 500);
-	glutCreateWindow("Анимация шарика на пружинке");
+	glutCreateWindow("РђРЅРёРјР°С†РёСЏ С€Р°СЂРёРєР° РЅР° РїСЂСѓР¶РёРЅРєРµ");
 
 	init();
 
