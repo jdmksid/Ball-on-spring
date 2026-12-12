@@ -137,7 +137,7 @@ void reshape(int w, int h) {
 	}
 
 	glMatrixMode(GL_MODELVIEW);
-	//glLoadIdentity();
+	glLoadIdentity();
 }
 
 //УСТАНОВКА ПЕРЕМЕННЫХ
