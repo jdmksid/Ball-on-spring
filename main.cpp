@@ -1,6 +1,7 @@
 #include <GL/freeglut.h>
 #include <clocale>
 #include <cmath>
+#include <cstdio>
 
 using namespace std;
 
@@ -19,7 +20,7 @@ float m = 1.0f; //масса шарика
 struct Ball {
 	float ball_x; //координата x центра
 	float ball_y; //координата y центра
-	float rad = 0.2f; //радиус (по умолчанию всегда 10 см)
+	float rad = 0.2f; //радиус (по умолчанию всегда 20 см)
 	float mass; //масса
 
 	float vx = 0.0f; //скорость по оси Оx
@@ -98,6 +99,11 @@ void timer(int) {
 	float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
 	float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
 
+	//ЗАТУХАНИЕ
+	float c = 0.04f * sqrt(sp.stiff * ball.mass); //коэффициент сопротивления (коэфф. демпфирования = 0.02)
+	ax -= c * ball.vx / ball.mass;
+	ay -= c * ball.vy / ball.mass;
+
 	//МЕТОД ЭЙЛЕРА
 	float dt = 0.016f; //временной промежуток 
 
@@ -108,6 +114,7 @@ void timer(int) {
 	//рассчёт координат
 	ball.ball_x += ball.vx * dt;
 	ball.ball_y += ball.vy * dt;
+
 
 	glutPostRedisplay(); //флаг: нужно обновить кадр
 	glutTimerFunc(16, timer, 0); //задаётся повтор рассчёта
