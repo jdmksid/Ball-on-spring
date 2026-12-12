@@ -19,7 +19,7 @@ float m = 1.0f; //масса шарика
 struct Ball {
 	float ball_x; //координата x центра
 	float ball_y; //координата y центра
-	float rad = 0.1f; //радиус (по умолчанию всегда 10 см)
+	float rad = 0.2f; //радиус (по умолчанию всегда 10 см)
 	float mass; //масса
 
 	float vx = 0.0f; //скорость по оси Оx
@@ -28,13 +28,13 @@ struct Ball {
 	//функция отрисовки
 	void drawBall() {
 		glBegin(GL_TRIANGLE_FAN);
-			glVertex2f(ball_x, ball_y);
-			for (int i = 0; i <= 100; i++) {
-				float angle = 2.0f * PI * static_cast<float>(i) / 100;
-				float x = ball_x + rad * cos(angle);
-				float y = ball_y + rad * sin(angle);
-				glVertex2f(x, y);
-			}
+		glVertex2f(ball_x, ball_y);
+		for (int i = 0; i <= 100; i++) {
+			float angle = 2.0f * PI * static_cast<float>(i) / 100;
+			float x = ball_x + rad * cos(angle);
+			float y = ball_y + rad * sin(angle);
+			glVertex2f(x, y);
+		}
 		glEnd();
 	}
 };
@@ -69,7 +69,7 @@ void display() {
 	glPointSize(12.0f);
 
 	glBegin(GL_POINTS);
-		glVertex2f(0.0f, 0.0f);
+	glVertex2f(0.0f, 0.0f);
 	glEnd();
 
 	//отрисовка шарика
@@ -117,8 +117,27 @@ void timer(int) {
 void init() {
 	glClearColor(1.0f, 1.0f, 1.0f, 1.0f); //цвет фона
 	glMatrixMode(GL_PROJECTION); //матрица проекции
-	gluOrtho2D(-2, 2, -2, 0); //коорддинаты
+	gluOrtho2D(-2, 2, -2, 2); //коорддинаты
 	glMatrixMode(GL_MODELVIEW); //матрица вида
+}
+
+//ИЗМЕНЕНИЕ РАЗМЕРА ОКНА БЕЗ ДЕФОРМАЦИИ
+void reshape(int w, int h) {
+	if (h == 0) h = 1; //защита от деления на 0
+	glViewport(0, 0, w, h); //обновляем размер окна
+	glMatrixMode(GL_PROJECTION);
+	
+	glLoadIdentity(); //стираем прежние изменения окон
+	float aspect = static_cast<float>(w) / static_cast<float>(h); //соотношение ширины и высоты нового окна
+	if (aspect < 1) {
+		gluOrtho2D(-2, 2, -2 * aspect, 2 * aspect); //ширина < высота - меняем высоту
+	}
+	else {
+		gluOrtho2D(-2 * aspect, 2 * aspect, -2, 2); //ширина > высота - меняем ширину
+	}
+
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
 }
 
 //УСТАНОВКА ПЕРЕМЕННЫХ
@@ -136,15 +155,16 @@ int main(int argc, char** argv) {
 	glutInit(&argc, argv);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB); //двойная буферизация + RGB
 
-	glutInitWindowSize(1000, 500);
+	glutInitWindowSize(600, 600);
 	glutCreateWindow("Анимация шарика на пружинке");
 
 	init();
 	set_parameters();
 
 	glutDisplayFunc(display);
+	glutReshapeFunc(reshape);
 	glutTimerFunc(16, timer, 0);
-
+	
 	glutMainLoop();
 
 	return 0;
