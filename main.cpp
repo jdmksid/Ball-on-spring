@@ -126,18 +126,18 @@ void reshape(int w, int h) {
 	if (h == 0) h = 1; //защита от деления на 0
 	glViewport(0, 0, w, h); //обновляем размер окна
 	glMatrixMode(GL_PROJECTION);
-	
+
 	glLoadIdentity(); //стираем прежние изменения окон
-	float aspect = static_cast<float>(w) / static_cast<float>(h); //соотношение ширины и высоты нового окна
-	if (aspect < 1) {
-		gluOrtho2D(-2, 2, -2 * aspect, 2 * aspect); //ширина < высота - меняем высоту
+	float aspect = static_cast<float>(w) / h; //соотношение ширины и высоты нового окна
+	if (w < h) {
+		gluOrtho2D(-2, 2, -2 / aspect, 2 / aspect); //ширина < высота - меняем высоту
 	}
 	else {
 		gluOrtho2D(-2 * aspect, 2 * aspect, -2, 2); //ширина > высота - меняем ширину
 	}
 
 	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
+	//glLoadIdentity();
 }
 
 //УСТАНОВКА ПЕРЕМЕННЫХ
@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
 	glutDisplayFunc(display);
 	glutReshapeFunc(reshape);
 	glutTimerFunc(16, timer, 0);
-	
+
 	glutMainLoop();
 
 	return 0;
