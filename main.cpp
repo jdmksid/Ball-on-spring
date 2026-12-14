@@ -3,8 +3,6 @@
 #include <cmath>
 #include <stdio.h>
 
-using namespace std;
-
 //КОНСТАНТЫ
 const float G = 9.80665f;
 const float PI = 3.141592653589793238f;
@@ -17,7 +15,9 @@ float dx = 0.3f; //растяжение пружины
 float m = 1.0f; //масса шарика
 
 //ФЛАГИ СОСТОЯНИЯ
-bool paused = false; //нужно ли остановить шарик
+bool paused = false; //остановить шарик
+bool hide_ball = false; //скрыть шарик
+bool hide_traj = false; //скрыть траекторию
 
 //ШАРИК
 struct Ball {
@@ -76,8 +76,22 @@ void set_parameters() {
 	ball.vy = 0.0f;
 }
 
+//ТРАЕКТОРИЯ
+float points_x[10000]; //координаты x
+float points_y[10000]; //координаты y
+int points_count = 0;
+
+//функция отрисовки прямой по точкам
+void draw_trajectory() {
+	glBegin(GL_LINE_STRIP);
+		for (int i = 0; i < points_count; i++) {
+			glVertex2f(points_x[i], points_y[i]);
+		}
+	glEnd();
+}
+
 //ОДНА СТРОКА
-void draw_line(float x, float y, const char *str) {
+void write_line(float x, float y, const char *str) {
 	glRasterPos2f(x, y); //установление точки растра
 	for (const char* letter = str; *letter; letter++) {
 		glutBitmapCharacter(GLUT_BITMAP_9_BY_15, *letter);
@@ -85,24 +99,24 @@ void draw_line(float x, float y, const char *str) {
 }
 
 //ТЕКСТ ПАУЗЫ
-void draw_text(float x, float y) {
-	draw_line(x, y, "PAUSED");
+void write_text(float x, float y) {
+	write_line(x, y, "PAUSED");
 	char buf[32]; //буфер для новых строк
 
 	snprintf(buf, sizeof(buf), "Mass: %.1f", ball.mass);
-	draw_line(x, y - 0.1f, buf);
+	write_line(x, y - 0.1f, buf);
 
 	snprintf(buf, sizeof(buf), "Stiffness: %.0f", sp.stiff);
-	draw_line(x, y - 0.2f, buf);
+	write_line(x, y - 0.2f, buf);
 
 	snprintf(buf, sizeof(buf), "Length: %.2f", length);
-	draw_line(x, y - 0.3f, buf);
+	write_line(x, y - 0.3f, buf);
 
 	snprintf(buf, sizeof(buf), "Tention: %.2f", dx);
-	draw_line(x, y - 0.4f, buf);
+	write_line(x, y - 0.4f, buf);
 
 	snprintf(buf, sizeof(buf), "Degree: %.0f", alpha * 180 / PI);
-	draw_line(x, y - 0.5f, buf);
+	write_line(x, y - 0.5f, buf);
 }
 
 //ОТРИСОВКА
@@ -113,31 +127,39 @@ void display() {
 	//отрисовка экрана паузы
 	if (paused) {
 		glColor3f(0.0f, 0.0f, 0.0f);
-		draw_text(-1.8f, 1.8f);
+		write_text(-1.8f, 1.8f);
 	}
 
-	//отрисовка крепления
-	glColor3f(0.0f, 0.0f, 0.0f);
-	glPointSize(12.0f);
+	//отрисовка траектории
+	if (!hide_traj) {
+		glColor3f(0.0f, 0.0f, 0.0f);
+		draw_trajectory();
+	}
 
-	glBegin(GL_POINTS);
-	glVertex2f(0.0f, 0.0f);
-	glEnd();
+	if (!hide_ball) {
+		//отрисовка крепления
+		glColor3f(0.0f, 0.0f, 0.0f);
+		glPointSize(12.0f);
 
-	//отрисовка спирали
-	glPushMatrix(); //создана новая матрица преобразований 
+		glBegin(GL_POINTS);
+		glVertex2f(0.0f, 0.0f);
+		glEnd();
 
-	float beta = atan2f(ball.ball_x, -ball.ball_y); //угло поворота системы координат
-	float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //расстояние от центра шарика до подвеса
-	glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f); //поворот системв координат на угол beta
-	glColor3f(0.0f, 0.0f, 0.0f);
-	sp.drawSpiral(len); //синусоида от подвеса до верхней точки шара вдоль оси Oy
+		//отрисовка спирали
+		glPushMatrix(); //создана новая матрица преобразований 
 
-	glPopMatrix(); //удаление матрицы преобразований и возвращение к изначальной системе координат
+		float beta = atan2f(ball.ball_x, -ball.ball_y); //угло поворота системы координат
+		float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //расстояние от центра шарика до подвеса
+		glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f); //поворот системв координат на угол beta
+		glColor3f(0.0f, 0.0f, 0.0f);
+		sp.drawSpiral(len); //синусоида от подвеса до верхней точки шара вдоль оси Oy
 
-	//отрисовка шарика
-	glColor3f(1.0f, 0.0f, 0.0f);
-	ball.drawBall();
+		glPopMatrix(); //удаление матрицы преобразований и возвращение к изначальной системе координат
+
+		//отрисовка шарика
+		glColor3f(1.0f, 0.0f, 0.0f);
+		ball.drawBall();
+	}
 	
 	glutSwapBuffers(); //вывод отрисованного кадра
 }
@@ -165,6 +187,10 @@ void timer(int) {
 		//рассчёт координат
 		ball.ball_x += ball.vx * dt;
 		ball.ball_y += ball.vy * dt;
+
+		//добавление новой точки в траекторию
+		points_x[points_count] = ball.ball_x;
+		points_y[points_count++] = ball.ball_y;
 	} 
 	else {
 		set_parameters(); //устанавливаем в исходное положение
@@ -207,36 +233,48 @@ void pause(unsigned char key, int x, int y) {
 	switch (key) {
 	case ' ':
 		paused = !paused;
+		if (!paused) points_count = 0; //перезаписываем траекторию только после снятия с паузы
 		break;
 	case 'm':
-		m -= 0.1f;
+		if (m > 0.1f) m -= 0.1f;
 		break;
 	case 'k':
-		k -= 10.0f;
+		if (k > 10.0f) k -= 10.0f;
 		break;
 	case 'l':
-		length -= 0.05f;
+		if (length > ball.rad) length -= 0.05f;
 		break;
 	case 'd':
-		dx -= 0.05f;
+		if (dx > -length + ball.rad) dx -= 0.05f;
 		break;
 	case 'a':
 		alpha -= 1.0f * PI / 180;
 		break;
 	case 'M':
-		m += 0.1f;
+		if (m < 15.0f) m += 0.1f;
 		break;
 	case 'K':
-		k += 10.0f;
+		if (k < 2000.0f) k += 10.0f;
 		break;
 	case 'L':
-		length += 0.05f;
+		if (length < 1.95f) length += 0.05f;
 		break;
 	case 'D':
-		dx += 0.05f;
+		if (dx < length) dx += 0.05f;
 		break;
 	case 'A':
 		alpha += 1.0f * PI / 180;
+		break;
+	case 'b':
+	case 'B':
+		hide_ball = !hide_ball;
+		break;
+	case 't':
+	case 'T':
+		hide_traj = !hide_traj;
+		break;
+	case 27:
+		glutLeaveMainLoop();
 		break;
 	} glutPostRedisplay();
 }
