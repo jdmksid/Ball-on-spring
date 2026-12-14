@@ -1,7 +1,7 @@
 #include <GL/freeglut.h>
 #include <clocale>
 #include <cmath>
-#include <cstdio>
+#include <stdio.h>
 
 using namespace std;
 
@@ -10,11 +10,14 @@ const float G = 9.80665f;
 const float PI = 3.141592653589793238f;
 
 //ПЕРЕМЕННЫЕ
-float alpha = 30.0f * PI / 180; //угол отклонения от нормали
+float alpha = 60.0f * PI / 180; //угол отклонения от нормали
 float k = 200.0f; //жёсткость пружины
 float length = 1.0f; //длина недеформированной пружины
-float dx = 0.2f; //растяжение пружины
+float dx = 0.3f; //растяжение пружины
 float m = 1.0f; //масса шарика
+
+//ФЛАГИ СОСТОЯНИЯ
+bool paused = false; //нужно ли остановить шарик
 
 //ШАРИК
 struct Ball {
@@ -23,8 +26,8 @@ struct Ball {
 	float rad = 0.2f; //радиус (по умолчанию всегда 20 см)
 	float mass; //масса
 
-	float vx = 0.0f; //скорость по оси Оx
-	float vy = 0.0f; //скорость по оси Оy
+	float vx; //скорость по оси Оx
+	float vy; //скорость по оси Оy
 
 	//функция отрисовки
 	void drawBall() {
@@ -48,7 +51,8 @@ struct Spirall {
 
 	//функция отрисовки
 	void drawSpiral(float len) {
-		float y0 = 0 - len; //точка касания с шариком
+		if (len < ball.rad) len = ball.rad;
+		float y0 = 0 - len + ball.rad; //точка касания с шариком
 		glLineWidth(1.5f);
 		glBegin(GL_LINE_STRIP);
 		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //цикл от точки подвеса до точки касания с шариком
@@ -61,9 +65,56 @@ struct Spirall {
 
 Spirall sp;
 
+//УСТАНОВКА ПЕРЕМЕННЫХ
+void set_parameters() {
+	float len = length + dx;
+	sp.stiff = k;
+	ball.ball_x = len * sinf(alpha);
+	ball.ball_y = -1 * len * cosf(alpha);
+	ball.mass = m;
+	ball.vx = 0.0f;
+	ball.vy = 0.0f;
+}
+
+//ОДНА СТРОКА
+void draw_line(float x, float y, const char *str) {
+	glRasterPos2f(x, y); //установление точки растра
+	for (const char* letter = str; *letter; letter++) {
+		glutBitmapCharacter(GLUT_BITMAP_9_BY_15, *letter);
+	}
+}
+
+//ТЕКСТ ПАУЗЫ
+void draw_text(float x, float y) {
+	draw_line(x, y, "PAUSED");
+	char buf[32]; //буфер для новых строк
+
+	snprintf(buf, sizeof(buf), "Mass: %.1f", ball.mass);
+	draw_line(x, y - 0.1f, buf);
+
+	snprintf(buf, sizeof(buf), "Stiffness: %.0f", sp.stiff);
+	draw_line(x, y - 0.2f, buf);
+
+	snprintf(buf, sizeof(buf), "Length: %.2f", length);
+	draw_line(x, y - 0.3f, buf);
+
+	snprintf(buf, sizeof(buf), "Tention: %.2f", dx);
+	draw_line(x, y - 0.4f, buf);
+
+	snprintf(buf, sizeof(buf), "Degree: %.0f", alpha * 180 / PI);
+	draw_line(x, y - 0.5f, buf);
+}
+
 //ОТРИСОВКА
 void display() {
 	glClear(GL_COLOR_BUFFER_BIT); //очистка предыдущих кадров
+	glLoadIdentity();
+	
+	//отрисовка экрана паузы
+	if (paused) {
+		glColor3f(0.0f, 0.0f, 0.0f);
+		draw_text(-1.8f, 1.8f);
+	}
 
 	//отрисовка крепления
 	glColor3f(0.0f, 0.0f, 0.0f);
@@ -73,10 +124,6 @@ void display() {
 	glVertex2f(0.0f, 0.0f);
 	glEnd();
 
-	//отрисовка шарика
-	glColor3f(1.0f, 0.0f, 0.0f);
-	ball.drawBall();
-
 	//отрисовка спирали
 	glPushMatrix(); //создана новая матрица преобразований 
 
@@ -84,37 +131,44 @@ void display() {
 	float len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //расстояние от центра шарика до подвеса
 	glRotatef(beta * 180 / PI, 0.0f, 0.0f, 1.0f); //поворот системв координат на угол beta
 	glColor3f(0.0f, 0.0f, 0.0f);
-	sp.drawSpiral(len - ball.rad); //синусоида от подвеса до верхней точки шара вдоль оси Oy
+	sp.drawSpiral(len); //синусоида от подвеса до верхней точки шара вдоль оси Oy
 
 	glPopMatrix(); //удаление матрицы преобразований и возвращение к изначальной системе координат
 
+	//отрисовка шарика
+	glColor3f(1.0f, 0.0f, 0.0f);
+	ball.drawBall();
+	
 	glutSwapBuffers(); //вывод отрисованного кадра
 }
 
 //АНИМАЦИЯ
 void timer(int) {
+	if (!paused) {
+		float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //длина пружины в данный момент
+		float curr_dx = curr_len - length; //растяжение на данный момент
+		float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
+		float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
 
-	float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //длина пружины в данный момент
-	float curr_dx = curr_len - length; //растяжение на данный момент
-	float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
-	float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
+		//ЗАТУХАНИЕ
+		float c = 0.04f * sqrt(sp.stiff * ball.mass); //коэффициент сопротивления (коэфф. демпфирования = 0.02)
+		ax -= c * ball.vx / ball.mass;
+		ay -= c * ball.vy / ball.mass;
 
-	//ЗАТУХАНИЕ
-	float c = 0.04f * sqrt(sp.stiff * ball.mass); //коэффициент сопротивления (коэфф. демпфирования = 0.02)
-	ax -= c * ball.vx / ball.mass;
-	ay -= c * ball.vy / ball.mass;
+		//МЕТОД ЭЙЛЕРА
+		float dt = 0.016f; //временной промежуток 
 
-	//МЕТОД ЭЙЛЕРА
-	float dt = 0.016f; //временной промежуток 
+		//рассчёт скорости в данный момент
+		ball.vx += ax * dt;
+		ball.vy += ay * dt;
 
-	//рассчёт скорости в данный момент
-	ball.vx += ax * dt;
-	ball.vy += ay * dt;
-
-	//рассчёт координат
-	ball.ball_x += ball.vx * dt;
-	ball.ball_y += ball.vy * dt;
-
+		//рассчёт координат
+		ball.ball_x += ball.vx * dt;
+		ball.ball_y += ball.vy * dt;
+	} 
+	else {
+		set_parameters(); //устанавливаем в исходное положение
+	}
 
 	glutPostRedisplay(); //флаг: нужно обновить кадр
 	glutTimerFunc(16, timer, 0); //задаётся повтор рассчёта
@@ -128,7 +182,7 @@ void init() {
 	glMatrixMode(GL_MODELVIEW); //матрица вида
 }
 
-//ИЗМЕНЕНИЕ РАЗМЕРА ОКНА БЕЗ ДЕФОРМАЦИИ
+//ИЗМЕНЕНИЕ ОКНА
 void reshape(int w, int h) {
 	if (h == 0) h = 1; //защита от деления на 0
 	glViewport(0, 0, w, h); //обновляем размер окна
@@ -147,13 +201,44 @@ void reshape(int w, int h) {
 	glLoadIdentity();
 }
 
-//УСТАНОВКА ПЕРЕМЕННЫХ
-void set_parameters() {
-	float len = length + dx;
-	sp.stiff = k;
-	ball.ball_x = len * sinf(alpha);
-	ball.ball_y = -1 * len * cosf(alpha);
-	ball.mass = m;
+//ПАУЗА
+void pause(unsigned char key, int x, int y) {
+	//увеличение длины - заглавные буквы, уменьшение - строчные
+	switch (key) {
+	case ' ':
+		paused = !paused;
+		break;
+	case 'm':
+		m -= 0.1f;
+		break;
+	case 'k':
+		k -= 10.0f;
+		break;
+	case 'l':
+		length -= 0.05f;
+		break;
+	case 'd':
+		dx -= 0.05f;
+		break;
+	case 'a':
+		alpha -= 1.0f * PI / 180;
+		break;
+	case 'M':
+		m += 0.1f;
+		break;
+	case 'K':
+		k += 10.0f;
+		break;
+	case 'L':
+		length += 0.05f;
+		break;
+	case 'D':
+		dx += 0.05f;
+		break;
+	case 'A':
+		alpha += 1.0f * PI / 180;
+		break;
+	} glutPostRedisplay();
 }
 
 int main(int argc, char** argv) {
@@ -162,14 +247,15 @@ int main(int argc, char** argv) {
 	glutInit(&argc, argv);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB); //двойная буферизация + RGB
 
-	glutInitWindowSize(600, 600);
+	glutInitWindowSize(800, 800);
 	glutCreateWindow("Анимация шарика на пружинке");
 
-	init();
 	set_parameters();
+	init();
 
 	glutDisplayFunc(display);
 	glutReshapeFunc(reshape);
+	glutKeyboardFunc(pause);
 	glutTimerFunc(16, timer, 0);
 
 	glutMainLoop();
