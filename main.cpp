@@ -2,28 +2,14 @@
 #include <clocale>
 #include <cmath>
 #include <stdio.h>
-
-//КОНСТАНТЫ
-const float G = 9.80665f;
-const float PI = 3.141592653589793238f;
-
-//ПЕРЕМЕННЫЕ
-float alpha = 60.0f * PI / 180; //угол отклонения от нормали
-float k = 200.0f; //жёсткость пружины
-float length = 1.0f; //длина недеформированной пружины
-float dx = 0.3f; //растяжение пружины
-float m = 1.0f; //масса шарика
-
-//ФЛАГИ СОСТОЯНИЯ
-bool paused = false; //остановить шарик
-bool hide_ball = false; //скрыть шарик
-bool hide_traj = false; //скрыть траекторию
+#include "parameters.h"
+#include "tests.h"
 
 //ШАРИК
 struct Ball {
 	float ball_x; //координата x центра
 	float ball_y; //координата y центра
-	float rad = 0.2f; //радиус (по умолчанию всегда 20 см)
+	float rad = 0.1f; //радиус (по умолчанию всегда 10 см)
 	float mass; //масса
 
 	float vx; //скорость по оси Оx
@@ -48,10 +34,11 @@ Ball ball;
 //ПРУЖИНКА
 struct Spirall {
 	float stiff; //жёсткость пружины
+	float l;
 
 	//функция отрисовки
 	void drawSpiral(float len) {
-		if (len < ball.rad) len = ball.rad;
+		if (len < ball.rad) len = fmaxf(len, ball.rad + 0.01f);
 		float y0 = 0 - len + ball.rad; //точка касания с шариком
 		glLineWidth(1.5f);
 		glBegin(GL_LINE_STRIP);
@@ -60,6 +47,7 @@ struct Spirall {
 			glVertex2f(sx, sy);
 		}
 		glEnd();
+		glLineWidth(1.0f);
 	}
 };
 
@@ -67,11 +55,13 @@ Spirall sp;
 
 //УСТАНОВКА ПЕРЕМЕННЫХ
 void set_parameters() {
-	float len = length + dx;
-	sp.stiff = k;
-	ball.ball_x = len * sinf(alpha);
-	ball.ball_y = -1 * len * cosf(alpha);
-	ball.mass = m;
+	Test curr = tests[test];
+	float len = curr.length + curr.tension;
+	sp.stiff = curr.stiffness;
+	sp.l = curr.length;
+	ball.ball_x = len * sinf(curr.angle);
+	ball.ball_y = -1 * len * cosf(curr.angle);
+	ball.mass = curr.mass;
 	ball.vx = 0.0f;
 	ball.vy = 0.0f;
 }
@@ -84,14 +74,14 @@ int points_count = 0;
 //функция отрисовки прямой по точкам
 void draw_trajectory() {
 	glBegin(GL_LINE_STRIP);
-		for (int i = 0; i < points_count; i++) {
-			glVertex2f(points_x[i], points_y[i]);
-		}
+	for (int i = 0; i < points_count; i++) {
+		glVertex2f(points_x[i], points_y[i]);
+	}
 	glEnd();
 }
 
 //ОДНА СТРОКА
-void write_line(float x, float y, const char *str) {
+void write_line(float x, float y, const char* str) {
 	glRasterPos2f(x, y); //установление точки растра
 	for (const char* letter = str; *letter; letter++) {
 		glutBitmapCharacter(GLUT_BITMAP_9_BY_15, *letter);
@@ -102,33 +92,31 @@ void write_line(float x, float y, const char *str) {
 void write_text(float x, float y) {
 	write_line(x, y, "PAUSED");
 	char buf[32]; //буфер для новых строк
+	Test curr = tests[test];
 
-	snprintf(buf, sizeof(buf), "Mass: %.1f", ball.mass);
+	snprintf(buf, sizeof(buf), "Mass: %.1f", curr.mass);
 	write_line(x, y - 0.1f, buf);
 
-	snprintf(buf, sizeof(buf), "Stiffness: %.0f", sp.stiff);
+	snprintf(buf, sizeof(buf), "Stiffness: %.0f", curr.stiffness);
 	write_line(x, y - 0.2f, buf);
 
-	snprintf(buf, sizeof(buf), "Length: %.2f", length);
+	snprintf(buf, sizeof(buf), "Length: %.2f", curr.length);
 	write_line(x, y - 0.3f, buf);
 
-	snprintf(buf, sizeof(buf), "Tention: %.2f", dx);
+	snprintf(buf, sizeof(buf), "Tension: %.2f", curr.tension);
 	write_line(x, y - 0.4f, buf);
 
-	snprintf(buf, sizeof(buf), "Degree: %.0f", alpha * 180 / PI);
+	snprintf(buf, sizeof(buf), "Angle: %.0f", curr.angle * 180 / PI);
 	write_line(x, y - 0.5f, buf);
+
+	snprintf(buf, sizeof(buf), "Test: %s", curr.name);
+	write_line(x, y - 0.6f, buf);
 }
 
 //ОТРИСОВКА
 void display() {
 	glClear(GL_COLOR_BUFFER_BIT); //очистка предыдущих кадров
 	glLoadIdentity();
-	
-	//отрисовка экрана паузы
-	if (paused) {
-		glColor3f(0.0f, 0.0f, 0.0f);
-		write_text(-1.8f, 1.8f);
-	}
 
 	//отрисовка траектории
 	if (!hide_traj) {
@@ -145,6 +133,8 @@ void display() {
 		glVertex2f(0.0f, 0.0f);
 		glEnd();
 
+		glPointSize(1.0f);
+
 		//отрисовка спирали
 		glPushMatrix(); //создана новая матрица преобразований 
 
@@ -160,7 +150,12 @@ void display() {
 		glColor3f(1.0f, 0.0f, 0.0f);
 		ball.drawBall();
 	}
-	
+
+	//отрисовка экрана паузы
+	if (paused) {
+		glColor3f(0.0f, 0.0f, 0.0f);
+		write_text(-1.8f, 1.8f);
+	}
 	glutSwapBuffers(); //вывод отрисованного кадра
 }
 
@@ -168,7 +163,8 @@ void display() {
 void timer(int) {
 	if (!paused) {
 		float curr_len = sqrt(ball.ball_x * ball.ball_x + ball.ball_y * ball.ball_y); //длина пружины в данный момент
-		float curr_dx = curr_len - length; //растяжение на данный момент
+		curr_len = fmaxf(curr_len, 0.001f);
+		float curr_dx = curr_len - sp.l; //растяжение на данный момент
 		float ax = -1 * sp.stiff * curr_dx * ball.ball_x / (ball.mass * curr_len); //ускорение по Ох
 		float ay = (-1 * sp.stiff * curr_dx * ball.ball_y / (ball.mass * curr_len)) - G; //ускорение по Оу
 
@@ -189,9 +185,11 @@ void timer(int) {
 		ball.ball_y += ball.vy * dt;
 
 		//добавление новой точки в траекторию
-		points_x[points_count] = ball.ball_x;
-		points_y[points_count++] = ball.ball_y;
-	} 
+		if (points_count < 10000) {
+			points_x[points_count] = ball.ball_x;
+			points_y[points_count++] = ball.ball_y;
+		}
+	}
 	else {
 		set_parameters(); //устанавливаем в исходное положение
 	}
@@ -227,43 +225,27 @@ void reshape(int w, int h) {
 	glLoadIdentity();
 }
 
+//ФУНКЦИЯ ИЗМЕНЕНИЙ В ТЕСТЕ 0
+void change_test0() {
+	Test& t = tests[0];
+	t.mass = m;
+	t.stiffness = k;
+	t.length = length;
+	t.tension = dx;
+	t.angle = alpha;
+}
+
 //ПАУЗА
 void pause(unsigned char key, int x, int y) {
 	//увеличение длины - заглавные буквы, уменьшение - строчные
 	switch (key) {
 	case ' ':
 		paused = !paused;
-		if (!paused) points_count = 0; //перезаписываем траекторию только после снятия с паузы
-		break;
-	case 'm':
-		if (m > 0.1f) m -= 0.1f;
-		break;
-	case 'k':
-		if (k > 10.0f) k -= 10.0f;
-		break;
-	case 'l':
-		if (length > ball.rad) length -= 0.05f;
-		break;
-	case 'd':
-		if (dx > -length + ball.rad) dx -= 0.05f;
-		break;
-	case 'a':
-		alpha -= 1.0f * PI / 180;
-		break;
-	case 'M':
-		if (m < 15.0f) m += 0.1f;
-		break;
-	case 'K':
-		if (k < 2000.0f) k += 10.0f;
-		break;
-	case 'L':
-		if (length < 1.95f) length += 0.05f;
-		break;
-	case 'D':
-		if (dx < length) dx += 0.05f;
-		break;
-	case 'A':
-		alpha += 1.0f * PI / 180;
+		if (!paused) { //перезаписываем траекторию только после снятия с паузы
+			points_count = 0;
+			points_x[points_count] = ball.ball_x;
+			points_y[points_count++] = ball.ball_y;
+		}
 		break;
 	case 'b':
 	case 'B':
@@ -273,9 +255,30 @@ void pause(unsigned char key, int x, int y) {
 	case 'T':
 		hide_traj = !hide_traj;
 		break;
-	case 27:
+	case 'p':
+		if (paused && test > 0) test--; break;
+	case 'P':
+		if (paused && test < TESTS_COUNT - 1) test++; break;
+	case 27: //Esc
 		glutLeaveMainLoop();
 		break;
+	}
+	//клавиши изменения параметров
+	if (paused && test == 0) {
+		switch (key) {
+
+		case 'm': if (m > 0.1f) m -= 0.1f; break;
+		case 'k': if (k > 10.0f) k -= 10.0f; break;
+		case 'l': length = fmaxf(length - 0.05f, ball.rad); break;
+		case 'd': dx = fmaxf(dx - 0.05f, -length + ball.rad); break;
+		case 'a': alpha -= PI / 180; break;
+		case 'M': if (m < 15.0f) m += 0.1f; break;
+		case 'K': if (k < 2000.0f) k += 10.0f; break;
+		case 'L': length = fminf(length + 0.05f, 1.95f); break;
+		case 'D': dx = fminf(dx + 0.05f, length); break;
+		case 'A': alpha += PI / 180; break;
+
+		} change_test0();
 	} glutPostRedisplay();
 }
 
