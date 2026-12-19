@@ -38,11 +38,11 @@ struct Spirall {
 
 	//функция отрисовки
 	void drawSpiral(float len) {
-		if (len < ball.rad) len = fmaxf(len, ball.rad + 0.01f);
-		float y0 = 0 - len + ball.rad; //точка касания с шариком
+		if (len <= ball.rad) return;
+		float y0 = -len + ball.rad; //точка касания с шариком
 		glLineWidth(1.5f);
 		glBegin(GL_LINE_STRIP);
-		for (float sy = 0; sy >= y0; sy -= 0.0005f) { //цикл от точки подвеса до точки касания с шариком
+		for (float sy = 0; sy >= y0; sy -= 0.005f) { //цикл от точки подвеса до точки касания с шариком
 			float sx = ball.rad * sinf(-50.0f * PI * (sy - y0) / y0); //рассчёт синусоиды
 			glVertex2f(sx, sy);
 		}
@@ -91,26 +91,35 @@ void write_line(float x, float y, const char* str) {
 //ТЕКСТ ПАУЗЫ
 void write_text(float x, float y) {
 	write_line(x, y, "PAUSED");
-	char buf[32]; //буфер для новых строк
-	Test curr = tests[test];
 
-	snprintf(buf, sizeof(buf), "Mass: %.1f", curr.mass);
-	write_line(x, y - 0.1f, buf);
+	if (!show_hint) {
+		char buf[32]; //буфер для новых строк
+		const Test& curr = tests[test];
 
-	snprintf(buf, sizeof(buf), "Stiffness: %.0f", curr.stiffness);
-	write_line(x, y - 0.2f, buf);
+		snprintf(buf, sizeof(buf), "Mass: %.1f", curr.mass);
+		write_line(x, y - 0.1f, buf);
 
-	snprintf(buf, sizeof(buf), "Length: %.2f", curr.length);
-	write_line(x, y - 0.3f, buf);
+		snprintf(buf, sizeof(buf), "Stiffness: %.0f", curr.stiffness);
+		write_line(x, y - 0.2f, buf);
 
-	snprintf(buf, sizeof(buf), "Tension: %.2f", curr.tension);
-	write_line(x, y - 0.4f, buf);
+		snprintf(buf, sizeof(buf), "Length: %.2f", curr.length);
+		write_line(x, y - 0.3f, buf);
 
-	snprintf(buf, sizeof(buf), "Angle: %.0f", curr.angle * 180 / PI);
-	write_line(x, y - 0.5f, buf);
+		snprintf(buf, sizeof(buf), "Tension: %.2f", curr.tension);
+		write_line(x, y - 0.4f, buf);
 
-	snprintf(buf, sizeof(buf), "Test: %s", curr.name);
-	write_line(x, y - 0.6f, buf);
+		snprintf(buf, sizeof(buf), "Angle: %.0f", curr.angle * 180 / PI);
+		write_line(x, y - 0.5f, buf);
+
+		snprintf(buf, sizeof(buf), "Test: %s", curr.name);
+		write_line(x, y - 0.6f, buf);
+
+		write_line(x + 2.6f, y, h_hint);
+		return;
+	} for (int i = 0; i < 9; i++) {
+		y -= 0.1f;
+		write_line(x, y, hints[i]);
+	}
 }
 
 //ОТРИСОВКА
@@ -118,6 +127,11 @@ void display() {
 	glClear(GL_COLOR_BUFFER_BIT); //очистка предыдущих кадров
 	glLoadIdentity();
 
+	if (!paused) {
+		glColor3f(0.0f, 0.0f, 0.0f);
+		write_line(-1.8, 1.8, "Press SPACE to pause");
+	}
+	
 	//отрисовка траектории
 	if (!hide_traj) {
 		glColor3f(0.0f, 0.0f, 0.0f);
@@ -255,6 +269,10 @@ void pause(unsigned char key, int x, int y) {
 	case 'T':
 		hide_traj = !hide_traj;
 		break;
+	case 'h':
+	case 'H':
+		if (paused) show_hint = !show_hint;
+		break;
 	case 'p':
 		if (paused && test > 0) test--; break;
 	case 'P':
@@ -264,18 +282,18 @@ void pause(unsigned char key, int x, int y) {
 		break;
 	}
 	//клавиши изменения параметров
-	if (paused && test == 0) {
+	if (paused && !show_hint && test == 0) {	
 		switch (key) {
 
-		case 'm': if (m > 0.1f) m -= 0.1f; break;
+		case 'm': if (m > 0.1f && k / m < 2000.0f) m -= 0.1f; break;
 		case 'k': if (k > 10.0f) k -= 10.0f; break;
-		case 'l': length = fmaxf(length - 0.05f, ball.rad); break;
-		case 'd': dx = fmaxf(dx - 0.05f, -length + ball.rad); break;
+		case 'l': length = fmaxf(length - 0.05f, fabsf(dx) + ball.rad - 0.05f); break;
+		case 'd': dx = fmaxf(dx - 0.05f, -length + ball.rad - 0.05f); break;
 		case 'a': alpha -= PI / 180; break;
 		case 'M': if (m < 15.0f) m += 0.1f; break;
-		case 'K': if (k < 2000.0f) k += 10.0f; break;
-		case 'L': length = fminf(length + 0.05f, 1.95f); break;
-		case 'D': dx = fminf(dx + 0.05f, length); break;
+		case 'K': if (k < 2000.0f * m) k += 10.0f; break;
+		case 'L': if (length < 1.95f) length += 0.05f; break;	
+		case 'D': if (fabsf(dx) <= length) dx += 0.05f; break;
 		case 'A': alpha += PI / 180; break;
 
 		} change_test0();
